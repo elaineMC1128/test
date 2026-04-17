@@ -1,0 +1,51 @@
+body {
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    height: 100vh;
+    background-color: #EBF1EC; /* 简约亮色背景 */
+    font-family: 'Poppins', sans-serif;
+    overflow: hidden;
+}
+
+#ui-overlay {
+    margin-top: 30px;
+    color: #3a4750;
+    text-align: center;
+}
+
+#ui-overlay h1 {
+    margin-bottom: 5px;
+    font-weight: bold;
+    font-size: 32px;
+    color: #FF7E7E; /* 珊瑚粉标题 */
+}
+
+#ui-overlay p {
+    margin-top: 0;
+    color: #7f8c8d;
+}
+
+/* 在原有 style.css 基础上修改 */
+#canvas-container {
+    margin-top: 20px;
+    border: 10px solid white;
+    border-radius: 20px;
+    box-shadow: 0 15px 40px rgba(0, 50, 80, 0.15);
+    background-color: #c4f2ff;
+}
+
+#play-pause-btn {
+    margin-top: 10px;
+    padding: 10px 25px;
+    font-size: 16px;
+    background-color: #FF7E7E;
+    color: white;
+    border: none;
+    border-radius: 50px;
+    cursor: pointer;
+    transition: transform 0.2s;
+}
+#play-pause-btn:active { transform: scale(0.9); }
