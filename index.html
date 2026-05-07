@@ -1,23 +1,31 @@
 <!DOCTYPE html>
-<html lang="zh">
+<html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Underwater Sequencer</title>
-    <link rel="stylesheet" href="style.css">
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Pool Sound Garden</title>
+
     <script src="https://unpkg.com/konva@9/konva.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/tone@14.7.77/build/Tone.js"></script>
+    <link rel="stylesheet" href="style.css" />
 </head>
 <body>
+<div id="intro-overlay">
+    <div class="intro-card">
+        <h2>Pool Sound Garden</h2>
+        <p>
+            Drag fish into the pool.<br>
+            They will swim on their own and make sounds when crossing the lines.
+        </p>
+        <button id="enter-button">Enter</button>
+    </div>
+</div>
 
-<header id="ui-overlay">
-    <h1>UNDERWATER SEQUENCER</h1>
-    <p>1. 拖拽小鱼到赛道上 | 2. 调节速度 | 3. 点击开始</p>
-    <button id="play-pause-btn">START SQUENCER</button>
-</header>
+<main id="app-shell">
+    <h1>Pool Sound Garden</h1>
+    <div id="container"></div>
+</main>
 
-<div id="canvas-container"></div>
-
-<script src="main.js" defer></script>
+<script src="main.js"></script>
 </body>
 </html>

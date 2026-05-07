@@ -1,183 +1,454 @@
-window.onload = () => {
-    let isAudioStarted = false;
-    let isPlaying = false;
+const stageWidth = 1400;
+const stageHeight = 700;
 
-    const baseNotes = ["C5", "A4", "G4", "E4", "D4", "C4"];
-    const fishColours = ['#FF7E7E', '#FFB37E', '#F7D774', '#C8F7A6', '#7FE5D7', '#7FB7E5', '#9C84F4'];
+const stage = new Konva.Stage({
+    container: "container",
+    width: stageWidth,
+    height: stageHeight
+});
 
-    // 存储每条赛道当前的速度 (默认 2)
-    let trackSpeeds = [2, 2, 2, 2, 2, 2];
-    let activeFishes = [];
+const bgLayer = new Konva.Layer();
+const lineLayer = new Konva.Layer();
+const fishLayer = new Konva.Layer();
+const uiLayer = new Konva.Layer();
 
-    const synths = {};
-    const setupSynths = async () => {
-        await Tone.start();
-        const reverb = new Tone.Reverb(2).toDestination();
-        await reverb.generate();
-        for (let i = 1; i <= 7; i++) {
-            synths[i] = new Tone.PolySynth(Tone.Synth).connect(reverb);
-            synths[i].volume.value = -10;
-        }
+stage.add(bgLayer);
+stage.add(lineLayer);
+stage.add(fishLayer);
+stage.add(uiLayer);
+
+const introOverlay = document.getElementById("intro-overlay");
+const enterButton = document.getElementById("enter-button");
+const appShell = document.getElementById("app-shell");
+
+let audioReady = false;
+let isRunning = true;
+let fishIdCounter = 0;
+
+const pool = {
+    x: 120,
+    y: 40,
+    width: 1160,
+    height: 470
+};
+
+const palette = {
+    x: 0,
+    y: 560,
+    width: stageWidth,
+    height: 140
+};
+
+const triggerLines = [];
+const liveFish = [];
+
+const paletteFish = [
+    { type: "clownfish", src: "assets/images/clownfish.png", x: 100, y: 595, width: 90, height: 58 },
+    { type: "hairtail", src: "assets/images/hairtail.png", x: 280, y: 605, width: 100, height: 35 },
+    { type: "seaUrchin", src: "assets/images/sea urchin.png", x: 455, y: 592, width: 60, height: 60 },
+    { type: "starfish", src: "assets/images/star fish.png", x: 635, y: 592, width: 72, height: 72 },
+    { type: "puffer", src: "assets/images/puffer.png", x: 830, y: 600, width: 72, height: 52 },
+    { type: "tropicalFish", src: "assets/images/tropical fish.png", x: 1015, y: 600, width: 72, height: 52 },
+    { type: "sacabambaspis", src: "assets/images/sacabambaspis.png", x: 1190, y: 598, width: 78, height: 52 }
+];
+
+const synths = {
+    clownfish: new Tone.Synth({
+        oscillator: { type: "triangle" },
+        envelope: { attack: 0.01, decay: 0.08, sustain: 0.15, release: 0.15 }
+    }).toDestination(),
+
+    hairtail: new Tone.Synth({
+        oscillator: { type: "sine" },
+        envelope: { attack: 0.02, decay: 0.12, sustain: 0.3, release: 0.25 }
+    }).toDestination(),
+
+    seaUrchin: new Tone.Synth({
+        oscillator: { type: "square" },
+        envelope: { attack: 0.001, decay: 0.04, sustain: 0.05, release: 0.05 }
+    }).toDestination(),
+
+    starfish: new Tone.Synth({
+        oscillator: { type: "triangle" },
+        envelope: { attack: 0.02, decay: 0.12, sustain: 0.2, release: 0.4 }
+    }).toDestination(),
+
+    puffer: new Tone.Synth({
+        oscillator: { type: "sine" },
+        envelope: { attack: 0.01, decay: 0.08, sustain: 0.15, release: 0.2 }
+    }).toDestination(),
+
+    tropicalFish: new Tone.Synth({
+        oscillator: { type: "triangle" },
+        envelope: { attack: 0.005, decay: 0.06, sustain: 0.1, release: 0.1 }
+    }).toDestination(),
+
+    sacabambaspis: new Tone.Synth({
+        oscillator: { type: "square" },
+        envelope: { attack: 0.005, decay: 0.09, sustain: 0.15, release: 0.16 }
+    }).toDestination()
+};
+
+const fishPitchSets = {
+    clownfish: ["C5", "E5", "G5"],
+    hairtail: ["C3", "G3", "A3"],
+    seaUrchin: ["E4", "G4", "A4"],
+    starfish: ["A4", "C5", "E5"],
+    puffer: ["D4", "F4", "A4"],
+    tropicalFish: ["G4", "A4", "C5"],
+    sacabambaspis: ["C4", "D4", "G4"]
+};
+
+enterButton.addEventListener("click", async () => {
+    await Tone.start();
+    audioReady = true;
+    introOverlay.style.display = "none";
+    appShell.classList.add("active");
+});
+
+function drawBackground() {
+    const shadow = new Konva.Rect({
+        x: pool.x,
+        y: pool.y + 10,
+        width: pool.width,
+        height: pool.height,
+        cornerRadius: 22,
+        fill: "rgba(0,0,0,0.12)"
+    });
+
+    const border = new Konva.Rect({
+        x: pool.x - 10,
+        y: pool.y - 10,
+        width: pool.width + 20,
+        height: pool.height + 20,
+        cornerRadius: 24,
+        fill: "#f3f3f0"
+    });
+
+    const water = new Konva.Rect({
+        x: pool.x,
+        y: pool.y,
+        width: pool.width,
+        height: pool.height,
+        cornerRadius: 18,
+        fill: "rgba(172,215,224,0.82)"
+    });
+
+    const sand = new Konva.Rect({
+        x: palette.x,
+        y: palette.y,
+        width: palette.width,
+        height: palette.height,
+        fill: "#ead8a6"
+    });
+
+    const paletteLabel = new Konva.Text({
+        x: 0,
+        y: 570,
+        width: stageWidth,
+        text: "Drag fish into the pool",
+        align: "center",
+        fontSize: 20,
+        fill: "#4a4a4a"
+    });
+
+    bgLayer.add(shadow, border, water, sand, paletteLabel);
+}
+
+function drawTriggerLines() {
+    const lineXPositions = [pool.x + 230, pool.x + 580, pool.x + 910];
+    const lineYPositions = [pool.y + 155, pool.y + 315];
+
+    lineXPositions.forEach((x, i) => {
+        const line = new Konva.Line({
+            points: [x, pool.y, x, pool.y + pool.height],
+            stroke: "rgba(255,255,255,0.82)",
+            strokeWidth: 4,
+            dash: [12, 10]
+        });
+        triggerLines.push({
+            id: `v${i}`,
+            orientation: "vertical",
+            pos: x,
+            node: line
+        });
+        lineLayer.add(line);
+    });
+
+    lineYPositions.forEach((y, i) => {
+        const line = new Konva.Line({
+            points: [pool.x, y, pool.x + pool.width, y],
+            stroke: "rgba(255,255,255,0.6)",
+            strokeWidth: 4,
+            dash: [12, 10]
+        });
+        triggerLines.push({
+            id: `h${i}`,
+            orientation: "horizontal",
+            pos: y,
+            node: line
+        });
+        lineLayer.add(line);
+    });
+}
+
+function addPaletteFish(fishData) {
+    const imageObj = new Image();
+
+    imageObj.onload = () => {
+        const templateFish = new Konva.Image({
+            x: fishData.x,
+            y: fishData.y,
+            image: imageObj,
+            width: fishData.width,
+            height: fishData.height
+        });
+
+        templateFish.fishType = fishData.type;
+        templateFish.fishSrc = fishData.src;
+
+        templateFish.on("mouseenter", () => {
+            stage.container().style.cursor = "grab";
+            templateFish.scale({ x: 1.08, y: 1.08 });
+            fishLayer.draw();
+        });
+
+        templateFish.on("mouseleave", () => {
+            stage.container().style.cursor = "default";
+            templateFish.scale({ x: 1, y: 1 });
+            fishLayer.draw();
+        });
+
+        templateFish.on("mousedown touchstart", () => {
+            createDraggableFish(templateFish);
+        });
+
+        fishLayer.add(templateFish);
+        fishLayer.draw();
     };
 
-    const poolW = 800, poolH = 400, tankH = 120;
-    const stage = new Konva.Stage({
-        container: 'canvas-container',
-        width: poolW + 120, // 增加宽度给右侧 6 个控制器
-        height: poolH + tankH + 60
+    imageObj.src = fishData.src;
+}
+
+function createDraggableFish(templateFish) {
+    const clone = new Konva.Image({
+        x: templateFish.x(),
+        y: templateFish.y(),
+        image: templateFish.image(),
+        width: templateFish.width(),
+        height: templateFish.height(),
+        draggable: true
     });
 
-    const layer = new Konva.Layer();
-    stage.add(layer);
+    clone.fishType = templateFish.fishType;
+    clone.idNum = fishIdCounter++;
 
-    const rows = 6, cols = 8;
-    const cellW = poolW / cols, cellH = poolH / rows;
-
-    // --- 绘制背景与触发竖线 ---
-    for (let i = 0; i <= cols; i++) {
-        layer.add(new Konva.Line({
-            points: [i * cellW, 0, i * cellW, poolH],
-            stroke: 'white', strokeWidth: i === 0 || i === cols ? 4 : 2,
-            opacity: 0.8
-        }));
-    }
-    // 赛道横线
-    for (let j = 0; j <= rows; j++) {
-        layer.add(new Konva.Line({
-            points: [0, j * cellH, poolW, j * cellH],
-            stroke: 'white', strokeWidth: 2, opacity: 0.3
-        }));
-    }
-
-    // --- 右侧 6 个速度控制器 ---
-    const controlAreaX = poolW + 30;
-    for (let i = 0; i < rows; i++) {
-        const sliderY = i * cellH + 10;
-        const sliderH = cellH - 20;
-
-        // 轨道
-        layer.add(new Konva.Line({
-            points: [controlAreaX + 20, sliderY, controlAreaX + 20, sliderY + sliderH],
-            stroke: '#ddd', strokeWidth: 4, lineCap: 'round'
-        }));
-
-        const handle = new Konva.Circle({
-            x: controlAreaX + 20,
-            y: sliderY + sliderH / 2,
-            radius: 10,
-            fill: '#7FB7E5',
-            draggable: true,
-            dragBoundFunc: pos => ({
-                x: controlAreaX + 20,
-                y: Math.max(sliderY, Math.min(sliderY + sliderH, pos.y))
-            })
-        });
-
-        handle.on('dragmove', () => {
-            // 映射速度：滑块越往上，该赛道速度越快 (0.5 - 8)
-            const val = 1 - (handle.y() - sliderY) / sliderH;
-            trackSpeeds[i] = 0.5 + val * 7.5;
-        });
-        layer.add(handle);
-    }
-
-    // --- 底部鱼缸 (无限源) ---
-    const fishTankY = poolH + 40;
-    fishColours.forEach((colour, i) => {
-        const typeId = i + 1;
-        const sourceX = (i + 0.5) * (poolW / 7);
-        const sourceY = fishTankY + 40;
-        layer.add(new Konva.Circle({ x: sourceX, y: sourceY, radius: 25, fill: colour, opacity: 0.2 }));
-
-        const f = new Konva.Circle({
-            x: sourceX, y: sourceY, radius: 25, fill: colour,
-            stroke: 'white', strokeWidth: 3, draggable: true
-        });
-
-        f.on('dragend', () => {
-            let r = Math.floor(f.y() / cellH);
-            if (f.y() < poolH && r >= 0 && r < rows) {
-                addFishToTrack(f.x(), r, typeId, colour);
-            }
-            f.to({ x: sourceX, y: sourceY, duration: 0.2, easing: Konva.Easings.BackEaseOut });
-        });
-        layer.add(f);
+    clone.on("dragstart", () => {
+        stage.container().style.cursor = "grabbing";
+        clone.moveToTop();
     });
 
-    function addFishToTrack(startX, row, typeId, colour) {
-        const fish = new Konva.Circle({
-            x: Math.min(startX, poolW - 25),
-            y: row * cellH + cellH / 2,
-            radius: 20,
-            fill: colour,
-            stroke: 'white', strokeWidth: 2,
-            draggable: true
-        });
+    clone.on("dragend", () => {
+        const cx = clone.x() + clone.width() / 2;
+        const cy = clone.y() + clone.height() / 2;
 
-        const fishData = {
-            node: fish,
-            row: row,
-            type: typeId,
-            dir: 1, // 1 向右, -1 向左
-            lastCol: -1
-        };
-        activeFishes.push(fishData);
-
-        fish.on('dragend', () => {
-            if (fish.y() > poolH) {
-                fish.destroy();
-                activeFishes = activeFishes.filter(item => item.node !== fish);
-            } else {
-                // 更新所在的赛道
-                fishData.row = Math.floor(fish.y() / cellH);
-                fish.y(fishData.row * cellH + cellH / 2);
-            }
-        });
-        layer.add(fish);
-    }
-
-    // --- 动画引擎 (往返游动 + 触发) ---
-    const anim = new Konva.Animation(() => {
-        if (!isPlaying) return;
-
-        activeFishes.forEach(fObj => {
-            const f = fObj.node;
-            if (f.isDragging()) return;
-
-            // 根据所在赛道的速度游动
-            const speed = trackSpeeds[fObj.row];
-            f.x(f.x() + speed * fObj.dir);
-
-            // 边界碰撞反向
-            if (f.x() >= poolW - 20) { fObj.dir = -1; f.x(poolW - 20); }
-            if (f.x() <= 20) { fObj.dir = 1; f.x(20); }
-
-            // 经过竖线触发声音
-            let currentCol = Math.floor(f.x() / cellW);
-            if (currentCol !== fObj.lastCol) {
-                if (isAudioStarted) {
-                    synths[fObj.type].triggerAttackRelease(baseNotes[fObj.row], "16n", Tone.now());
-                    // 撞击反馈：鱼闪烁一下
-                    f.opacity(0.5);
-                    setTimeout(() => f.opacity(1), 50);
-                }
-                fObj.lastCol = currentCol;
-            }
-        });
-    }, layer);
-
-    // --- 播放按钮 ---
-    const btn = document.getElementById('play-pause-btn');
-    btn.onclick = async () => {
-        if (!isAudioStarted) { await setupSynths(); isAudioStarted = true; }
-        if (!isPlaying) {
-            anim.start(); isPlaying = true;
-            btn.innerText = "PAUSE POOL"; btn.style.backgroundColor = "#7FE5D7";
+        if (isInsidePool(cx, cy)) {
+            stage.container().style.cursor = "default";
+            makeFishSwim(clone);
         } else {
-            anim.stop(); isPlaying = false;
-            btn.innerText = "START POOL"; btn.style.backgroundColor = "#FF7E7E";
+            clone.destroy();
+            fishLayer.draw();
+            stage.container().style.cursor = "default";
         }
+    });
+
+    fishLayer.add(clone);
+    clone.moveToTop();
+    fishLayer.draw();
+    clone.startDrag();
+}
+
+function isInsidePool(x, y) {
+    return (
+        x >= pool.x &&
+        x <= pool.x + pool.width &&
+        y >= pool.y &&
+        y <= pool.y + pool.height
+    );
+}
+
+function makeFishSwim(fishNode) {
+    fishNode.draggable(false);
+
+    const speed = randomRange(0.8, 1.8);
+    const angle = Math.random() * Math.PI * 2;
+
+    const fishObj = {
+        id: fishNode.idNum,
+        type: fishNode.fishType,
+        node: fishNode,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        cooldown: 0,
+        lastCrossState: {},
+        radius: Math.max(fishNode.width(), fishNode.height()) * 0.35
     };
 
-    layer.draw();
-};v
+    triggerLines.forEach((line) => {
+        fishObj.lastCrossState[line.id] = getLineSide(fishObj, line);
+    });
+
+    liveFish.push(fishObj);
+}
+
+function getFishCenter(fishObj) {
+    return {
+        x: fishObj.node.x() + fishObj.node.width() / 2,
+        y: fishObj.node.y() + fishObj.node.height() / 2
+    };
+}
+
+function getLineSide(fishObj, line) {
+    const c = getFishCenter(fishObj);
+    return line.orientation === "vertical" ? c.x < line.pos : c.y < line.pos;
+}
+
+function triggerFishSound(fishType, axisHint = "vertical") {
+    if (!audioReady) return;
+
+    const synth = synths[fishType];
+    const pitches = fishPitchSets[fishType];
+    if (!synth || !pitches) return;
+
+    let pitch;
+    if (axisHint === "vertical") {
+        pitch = pitches[Math.floor(Math.random() * pitches.length)];
+    } else {
+        pitch = pitches[Math.max(0, pitches.length - 1 - Math.floor(Math.random() * pitches.length))];
+    }
+
+    synth.triggerAttackRelease(pitch, "8n");
+}
+
+function updateFishMovement() {
+    for (const fishObj of liveFish) {
+        const node = fishObj.node;
+
+        if (fishObj.cooldown > 0) fishObj.cooldown--;
+
+        node.x(node.x() + fishObj.vx);
+        node.y(node.y() + fishObj.vy);
+
+        if (fishObj.vx < 0) {
+            node.scaleX(-1);
+            node.offsetX(node.width());
+        } else {
+            node.scaleX(1);
+            node.offsetX(0);
+        }
+
+        const left = pool.x;
+        const right = pool.x + pool.width - node.width();
+        const top = pool.y;
+        const bottom = pool.y + pool.height - node.height();
+
+        if (node.x() <= left) {
+            node.x(left);
+            fishObj.vx *= -1;
+        }
+        if (node.x() >= right) {
+            node.x(right);
+            fishObj.vx *= -1;
+        }
+        if (node.y() <= top) {
+            node.y(top);
+            fishObj.vy *= -1;
+        }
+        if (node.y() >= bottom) {
+            node.y(bottom);
+            fishObj.vy *= -1;
+        }
+
+        for (const line of triggerLines) {
+            const oldSide = fishObj.lastCrossState[line.id];
+            const newSide = getLineSide(fishObj, line);
+
+            if (oldSide !== newSide) {
+                fishObj.lastCrossState[line.id] = newSide;
+
+                if (fishObj.cooldown <= 0) {
+                    triggerFishSound(fishObj.type, line.orientation);
+                    flashLine(line.node);
+                    fishObj.cooldown = 18;
+                }
+            }
+        }
+    }
+
+    resolveFishCollisions();
+    fishLayer.batchDraw();
+    lineLayer.batchDraw();
+}
+
+function resolveFishCollisions() {
+    for (let i = 0; i < liveFish.length; i++) {
+        for (let j = i + 1; j < liveFish.length; j++) {
+            const a = liveFish[i];
+            const b = liveFish[j];
+
+            const ca = getFishCenter(a);
+            const cb = getFishCenter(b);
+
+            const dx = cb.x - ca.x;
+            const dy = cb.y - ca.y;
+            const dist = Math.sqrt(dx * dx + dy * dy);
+            const minDist = a.radius + b.radius;
+
+            if (dist > 0 && dist < minDist) {
+                const nx = dx / dist;
+                const ny = dy / dist;
+                const overlap = minDist - dist;
+
+                a.node.x(a.node.x() - nx * overlap * 0.5);
+                a.node.y(a.node.y() - ny * overlap * 0.5);
+                b.node.x(b.node.x() + nx * overlap * 0.5);
+                b.node.y(b.node.y() + ny * overlap * 0.5);
+
+                const tempVx = a.vx;
+                const tempVy = a.vy;
+                a.vx = b.vx;
+                a.vy = b.vy;
+                b.vx = tempVx;
+                b.vy = tempVy;
+            }
+        }
+    }
+}
+
+function flashLine(lineNode) {
+    lineNode.to({
+        opacity: 0.25,
+        duration: 0.08,
+        yoyo: true
+    });
+}
+
+function randomRange(min, max) {
+    return Math.random() * (max - min) + min;
+}
+
+drawBackground();
+drawTriggerLines();
+paletteFish.forEach(addPaletteFish);
+
+bgLayer.draw();
+lineLayer.draw();
+fishLayer.draw();
+uiLayer.draw();
+
+const anim = new Konva.Animation(() => {
+    if (!isRunning) return;
+    updateFishMovement();
+}, fishLayer);
+
+anim.start();

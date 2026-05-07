@@ -1,51 +1,98 @@
-body {
+* {
+    box-sizing: border-box;
     margin: 0;
     padding: 0;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    height: 100vh;
-    background-color: #EBF1EC; /* 简约亮色背景 */
-    font-family: 'Poppins', sans-serif;
-    overflow: hidden;
 }
 
-#ui-overlay {
-    margin-top: 30px;
-    color: #3a4750;
+body {
+    font-family: "Gill Sans", sans-serif;
+    background-image: url("assets/images/wavePattern.webp");
+    background-size: cover;
+    background-position: center;
+    background-repeat: no-repeat;
+    min-height: 100vh;
+    overflow-x: hidden;
+}
+
+body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    background: rgba(201, 230, 245, 0.88);
+    backdrop-filter: blur(2px);
+    z-index: -1;
+}
+
+main {
+    max-width: 1500px;
+    margin: 0 auto;
+    padding: 18px 20px 30px;
+}
+
+h1 {
+    font-size: 2.2rem;
+    color: #2f2f2f;
+    margin-bottom: 12px;
+    margin-left: 1rem;
+}
+
+#container {
+    width: 100%;
+    max-width: 1400px;
+    margin: 0 auto;
+}
+
+#intro-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(255, 255, 255, 0.45);
+    backdrop-filter: blur(6px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 1000;
+}
+
+.intro-card {
+    width: min(520px, 90vw);
+    background: rgba(255, 255, 255, 0.9);
+    border-radius: 24px;
+    padding: 28px 30px;
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.12);
     text-align: center;
 }
 
-#ui-overlay h1 {
-    margin-bottom: 5px;
-    font-weight: bold;
-    font-size: 32px;
-    color: #FF7E7E; /* 珊瑚粉标题 */
+.intro-card h2 {
+    margin-bottom: 14px;
+    font-size: 2rem;
+    color: #222;
 }
 
-#ui-overlay p {
-    margin-top: 0;
-    color: #7f8c8d;
+.intro-card p {
+    margin-bottom: 12px;
+    line-height: 1.5;
+    color: #444;
 }
 
-/* 在原有 style.css 基础上修改 */
-#canvas-container {
-    margin-top: 20px;
-    border: 10px solid white;
-    border-radius: 20px;
-    box-shadow: 0 15px 40px rgba(0, 50, 80, 0.15);
-    background-color: #c4f2ff;
-}
-
-#play-pause-btn {
-    margin-top: 10px;
-    padding: 10px 25px;
-    font-size: 16px;
-    background-color: #FF7E7E;
-    color: white;
+#enter-button {
+    margin-top: 8px;
     border: none;
-    border-radius: 50px;
+    border-radius: 999px;
+    padding: 12px 26px;
+    font-size: 1rem;
+    background: #73dfe2;
+    color: #111;
     cursor: pointer;
-    transition: transform 0.2s;
 }
-#play-pause-btn:active { transform: scale(0.9); }
+
+#enter-button:hover {
+    filter: brightness(0.97);
+}
+
+#app-shell {
+    visibility: hidden;
+}
+
+#app-shell.active {
+    visibility: visible;
+}
