@@ -3,29 +3,20 @@
 <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Pool Sound Garden</title>
+    <title>Ripple</title>
 
+    <!-- Konva 用来绘制整个界面 -->
     <script src="https://unpkg.com/konva@9/konva.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/tone@14.7.77/build/Tone.js"></script>
+
     <link rel="stylesheet" href="style.css" />
+    <script src="main.js" defer></script>
 </head>
 <body>
-<div id="intro-overlay">
-    <div class="intro-card">
-        <h2>Pool Sound Garden</h2>
-        <p>
-            Drag fish into the pool.<br>
-            They will swim on their own and make sounds when crossing the lines.
-        </p>
-        <button id="enter-button">Enter</button>
-    </div>
-</div>
 
-<main id="app-shell">
-    <h1>Pool Sound Garden</h1>
+<main>
+    <!-- Konva 舞台挂载容器 -->
     <div id="container"></div>
 </main>
 
-<script src="main.js"></script>
 </body>
 </html>

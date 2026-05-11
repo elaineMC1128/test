@@ -1,454 +1,545 @@
-const stageWidth = 1400;
-const stageHeight = 700;
+/*
+  第一步：把整体界面布局改成左侧控制栏 + 右侧圆池的结构。
+
+  这一版先完成静态界面：
+  - 左边：标题、start/clean、3个 circle controls、鱼托盘
+  - 右边：大圆形 pool + 三层 pitch zones
+
+  暂时不加入拖拽、游动、碰撞和声音。
+*/
+
+/* -----------------------------
+   基础尺寸
+----------------------------- */
+
+// 设计稿尺寸，所有坐标都基于这个尺寸
+const sceneWidth = 1600;
+const sceneHeight = 900;
+
+/* -----------------------------
+   创建舞台
+----------------------------- */
+
+const container = document.getElementById("container");
 
 const stage = new Konva.Stage({
     container: "container",
-    width: stageWidth,
-    height: stageHeight
+    width: sceneWidth,
+    height: sceneHeight
 });
 
+// 图层：背景层 + UI层
 const bgLayer = new Konva.Layer();
-const lineLayer = new Konva.Layer();
-const fishLayer = new Konva.Layer();
 const uiLayer = new Konva.Layer();
 
 stage.add(bgLayer);
-stage.add(lineLayer);
-stage.add(fishLayer);
 stage.add(uiLayer);
 
-const introOverlay = document.getElementById("intro-overlay");
-const enterButton = document.getElementById("enter-button");
-const appShell = document.getElementById("app-shell");
+/* -----------------------------
+   布局数据
+----------------------------- */
 
-let audioReady = false;
-let isRunning = true;
-let fishIdCounter = 0;
+/*
+  整体采用左右布局：
+  左侧是控制区
+  右侧是主池塘
+*/
+const layout = {
+    leftPanelX: 70,
+    leftPanelY: 40,
+    leftPanelWidth: 420,
 
+    poolCX: 1150,
+    poolCY: 450,
+    poolRadius: 400,
+
+    trayX: 70,
+    trayY: 540,
+    trayWidth: 420,
+    trayHeight: 300
+};
+
+// 三层圆形音区
 const pool = {
-    x: 120,
-    y: 40,
-    width: 1160,
-    height: 470
+    cx: layout.poolCX,
+    cy: layout.poolCY,
+    radius: layout.poolRadius,
+    outerZone: 266,
+    innerZone: 125
 };
 
-const palette = {
-    x: 0,
-    y: 560,
-    width: stageWidth,
-    height: 140
-};
+/* -----------------------------
+   鱼托盘数据
+----------------------------- */
 
-const triggerLines = [];
-const liveFish = [];
+/*
+  这里先定义托盘中要显示的鱼。
+  每条数据包含：
+  - 名字
+  - 图片路径
+  - 显示宽高
 
-const paletteFish = [
-    { type: "clownfish", src: "assets/images/clownfish.png", x: 100, y: 595, width: 90, height: 58 },
-    { type: "hairtail", src: "assets/images/hairtail.png", x: 280, y: 605, width: 100, height: 35 },
-    { type: "seaUrchin", src: "assets/images/sea urchin.png", x: 455, y: 592, width: 60, height: 60 },
-    { type: "starfish", src: "assets/images/star fish.png", x: 635, y: 592, width: 72, height: 72 },
-    { type: "puffer", src: "assets/images/puffer.png", x: 830, y: 600, width: 72, height: 52 },
-    { type: "tropicalFish", src: "assets/images/tropical fish.png", x: 1015, y: 600, width: 72, height: 52 },
-    { type: "sacabambaspis", src: "assets/images/sacabambaspis.png", x: 1190, y: 598, width: 78, height: 52 }
+  这一步先只负责把鱼图片显示出来，
+  下一步再让它们变成真正可拖拽的模板。
+*/
+const trayFish = [
+    {
+        name: "Clownfish",
+        src: "assets/images/clownfish.png",
+        width: 78,
+        height: 52
+    },
+    {
+        name: "Hairtail",
+        src: "assets/images/hairtail.png",
+        width: 88,
+        height: 28
+    },
+    {
+        name: "Urchin",
+        src: "assets/images/sea urchin.png",
+        width: 52,
+        height: 52
+    },
+    {
+        name: "Starfish",
+        src: "assets/images/star fish.png",
+        width: 62,
+        height: 62
+    },
+    {
+        name: "Sacabambaspis",
+        src: "assets/images/sacabambaspis.png",
+        width: 72,
+        height: 42
+    },
+    {
+        name: "Tropical Fish",
+        src: "assets/images/tropical fish.png",
+        width: 68,
+        height: 46
+    },
+    {
+        name: "Puffer",
+        src: "assets/images/puffer.png",
+        width: 62,
+        height: 48
+    }
 ];
 
-const synths = {
-    clownfish: new Tone.Synth({
-        oscillator: { type: "triangle" },
-        envelope: { attack: 0.01, decay: 0.08, sustain: 0.15, release: 0.15 }
-    }).toDestination(),
+/* -----------------------------
+   响应式缩放
+----------------------------- */
 
-    hairtail: new Tone.Synth({
-        oscillator: { type: "sine" },
-        envelope: { attack: 0.02, decay: 0.12, sustain: 0.3, release: 0.25 }
-    }).toDestination(),
+/*
+  同时参考宽度和高度来缩放舞台，
+  保证整个页面尽量完整地显示在当前屏幕里。
+*/
+function fitStageIntoParentContainer() {
+    const containerWidth = container.offsetWidth;
+    const availableHeight = window.innerHeight - 24;
 
-    seaUrchin: new Tone.Synth({
-        oscillator: { type: "square" },
-        envelope: { attack: 0.001, decay: 0.04, sustain: 0.05, release: 0.05 }
-    }).toDestination(),
+    const scaleX = containerWidth / sceneWidth;
+    const scaleY = availableHeight / sceneHeight;
 
-    starfish: new Tone.Synth({
-        oscillator: { type: "triangle" },
-        envelope: { attack: 0.02, decay: 0.12, sustain: 0.2, release: 0.4 }
-    }).toDestination(),
+    const scale = Math.min(scaleX, scaleY);
 
-    puffer: new Tone.Synth({
-        oscillator: { type: "sine" },
-        envelope: { attack: 0.01, decay: 0.08, sustain: 0.15, release: 0.2 }
-    }).toDestination(),
+    stage.width(sceneWidth * scale);
+    stage.height(sceneHeight * scale);
+    stage.scale({ x: scale, y: scale });
 
-    tropicalFish: new Tone.Synth({
-        oscillator: { type: "triangle" },
-        envelope: { attack: 0.005, decay: 0.06, sustain: 0.1, release: 0.1 }
-    }).toDestination(),
+    stage.batchDraw();
+}
 
-    sacabambaspis: new Tone.Synth({
-        oscillator: { type: "square" },
-        envelope: { attack: 0.005, decay: 0.09, sustain: 0.15, release: 0.16 }
-    }).toDestination()
-};
+/* -----------------------------
+   页面背景
+----------------------------- */
 
-const fishPitchSets = {
-    clownfish: ["C5", "E5", "G5"],
-    hairtail: ["C3", "G3", "A3"],
-    seaUrchin: ["E4", "G4", "A4"],
-    starfish: ["A4", "C5", "E5"],
-    puffer: ["D4", "F4", "A4"],
-    tropicalFish: ["G4", "A4", "C5"],
-    sacabambaspis: ["C4", "D4", "G4"]
-};
-
-enterButton.addEventListener("click", async () => {
-    await Tone.start();
-    audioReady = true;
-    introOverlay.style.display = "none";
-    appShell.classList.add("active");
-});
-
-function drawBackground() {
-    const shadow = new Konva.Rect({
-        x: pool.x,
-        y: pool.y + 10,
-        width: pool.width,
-        height: pool.height,
-        cornerRadius: 22,
-        fill: "rgba(0,0,0,0.12)"
+/*
+  画一个和页面同色的背景底板，
+  让整个画面在 Konva 内保持统一。
+*/
+function drawPageBackground() {
+    const bg = new Konva.Rect({
+        x: 0,
+        y: 0,
+        width: sceneWidth,
+        height: sceneHeight,
+        fill: "#c7edf6"
     });
 
-    const border = new Konva.Rect({
-        x: pool.x - 10,
-        y: pool.y - 10,
-        width: pool.width + 20,
-        height: pool.height + 20,
-        cornerRadius: 24,
+    bgLayer.add(bg);
+}
+
+/* -----------------------------
+   左侧标题
+----------------------------- */
+
+/*
+  标题单独放在左上区域，
+  让界面更像一个完整的工具，而不是一个普通页面标题。
+*/
+function drawTitle() {
+    const title = new Konva.Text({
+        x: 190,
+        y: 30,
+        text: "Ripple",
+        fontSize: 44,
+        fontStyle: "normal",
+        fill: "#111"
+    });
+
+    uiLayer.add(title);
+}
+
+/* -----------------------------
+   start / clean 按钮
+----------------------------- */
+
+/*
+  左上控制按钮。
+  现在先做静态占位，后面再接功能。
+*/
+function drawTopButtons() {
+    const startBtn = new Konva.Rect({
+        x: 70,
+        y: 175,
+        width: 155,
+        height: 72,
+        fill: "#d9d9d9",
+        cornerRadius: 2
+    });
+
+    const cleanBtn = new Konva.Rect({
+        x: 285,
+        y: 175,
+        width: 155,
+        height: 72,
+        fill: "#d9d9d9",
+        cornerRadius: 2
+    });
+
+    const startText = new Konva.Text({
+        x: 70,
+        y: 198,
+        width: 155,
+        text: "start",
+        align: "center",
+        fontSize: 28,
+        fill: "#111"
+    });
+
+    const cleanText = new Konva.Text({
+        x: 285,
+        y: 198,
+        width: 155,
+        text: "clean",
+        align: "center",
+        fontSize: 28,
+        fill: "#111"
+    });
+
+    uiLayer.add(startBtn, cleanBtn, startText, cleanText);
+}
+
+/* -----------------------------
+   circle 控制条
+----------------------------- */
+
+/*
+  左侧中部的 3 条 current 控制。
+  目前先画成静态 slider，后面再做真正的交互逻辑。
+*/
+function drawCircleControls() {
+    const labels = [
+        { text: "circle 1", y: 330, value: "clockwise" },
+        { text: "circle 2", y: 388, value: "counter-clockwise" },
+        { text: "circle 3", y: 446, value: "clockwise" }
+    ];
+
+    labels.forEach((item) => {
+        const label = new Konva.Text({
+            x: 70,
+            y: item.y,
+            text: item.text,
+            fontSize: 24,
+            fill: "#111"
+        });
+
+        const track = new Konva.Line({
+            points: [190, item.y + 12, 385, item.y + 12],
+            stroke: "#cfcfcf",
+            strokeWidth: 18,
+            lineCap: "round"
+        });
+
+        const thumb = new Konva.Circle({
+            x: 220,
+            y: item.y + 12,
+            radius: 18,
+            fill: "#efefef"
+        });
+
+        const valueText = new Konva.Text({
+            x: 410,
+            y: item.y,
+            text: item.value,
+            fontSize: 24,
+            fill: "#111"
+        });
+
+        uiLayer.add(label, track, thumb, valueText);
+    });
+}
+
+/* -----------------------------
+   鱼托盘区域
+----------------------------- */
+
+/*
+  左下区域作为 fish tray。
+  先画一个大底板，再画 4 个占位鱼按钮。
+  下一步会把这里替换成真正的 fish template。
+*/
+/* -----------------------------
+   鱼托盘区域
+----------------------------- */
+
+/*
+  这一版托盘不再使用占位圆圈，而是开始显示真实鱼图片。
+  这样可以先把视觉风格建立起来，也方便下一步直接把这些鱼变成可拖拽模板。
+*/
+function drawFishTray() {
+    // 托盘背景
+    const trayBg = new Konva.Rect({
+        x: layout.trayX,
+        y: layout.trayY,
+        width: layout.trayWidth,
+        height: layout.trayHeight,
+        fill: "#d9d9d9",
+        cornerRadius: 20
+    });
+
+    uiLayer.add(trayBg);
+
+    // 托盘中的鱼排布参数
+    const columns = 2;
+    const rows = 2;
+    const cellW = 160;
+    const cellH = 130;
+    const startX = layout.trayX + 20;
+    const startY = layout.trayY + 20;
+
+    trayFish.forEach((fish, index) => {
+        const col = index % columns;
+        const row = Math.floor(index / columns);
+
+        // 如果你当前只想显示前4条鱼，可以先限制
+        if (row >= rows) return;
+
+        const cellX = startX + col * cellW;
+        const cellY = startY + row * cellH;
+
+        // 每个鱼的浅色底圆
+        const fishBg = new Konva.Circle({
+            x: cellX + 65,
+            y: cellY + 45,
+            radius: 55,
+            fill: "#f4f4f4"
+        });
+
+        uiLayer.add(fishBg);
+
+        // 加载鱼图片
+        const imageObj = new Image();
+
+        imageObj.onload = function () {
+            const fishImage = new Konva.Image({
+                x: cellX + 65 - fish.width / 2,
+                y: cellY + 45 - fish.height / 2,
+                image: imageObj,
+                width: fish.width,
+                height: fish.height
+            });
+
+            uiLayer.add(fishImage);
+            uiLayer.draw();
+        };
+
+        imageObj.onerror = function () {
+            console.error("鱼图片加载失败：", fish.src);
+        };
+
+        imageObj.src = fish.src;
+
+        // 鱼名字
+        const fishLabel = new Konva.Text({
+            x: cellX + 20,
+            y: cellY + 95,
+            width: 90,
+            text: fish.name,
+            align: "center",
+            fontSize: 16,
+            fill: "#111"
+        });
+
+        uiLayer.add(fishLabel);
+    });
+}
+
+/* -----------------------------
+   右侧大圆池
+----------------------------- */
+
+/*
+  右侧是主交互空间。
+  现在先画：
+  - 外圈阴影
+  - 白色池壁
+  - 蓝色水面
+*/
+function drawPool() {
+    const shadow = new Konva.Circle({
+        x: pool.cx,
+        y: pool.cy + 12,
+        radius: pool.radius + 18,
+        fill: "rgba(0,0,0,0.10)"
+    });
+
+    const border = new Konva.Circle({
+        x: pool.cx,
+        y: pool.cy,
+        radius: pool.radius + 18,
         fill: "#f3f3f0"
     });
 
-    const water = new Konva.Rect({
-        x: pool.x,
-        y: pool.y,
-        width: pool.width,
-        height: pool.height,
-        cornerRadius: 18,
-        fill: "rgba(172,215,224,0.82)"
+    const water = new Konva.Circle({
+        x: pool.cx,
+        y: pool.cy,
+        radius: pool.radius,
+        fill: "#8fd0ec"
     });
 
-    const sand = new Konva.Rect({
-        x: palette.x,
-        y: palette.y,
-        width: palette.width,
-        height: palette.height,
-        fill: "#ead8a6"
+    bgLayer.add(shadow, border, water);
+}
+
+/* -----------------------------
+   池塘分区圆环
+----------------------------- */
+
+/*
+  三层圆环代表不同 pitch zones。
+  你草图里是从外到内的同心圆结构，这里先完全按这个逻辑来画。
+*/
+function drawPitchZones() {
+    const outer = new Konva.Circle({
+        x: pool.cx,
+        y: pool.cy,
+        radius: pool.outerZone,
+        stroke: "rgba(255,255,255,0.7)",
+        strokeWidth: 4
     });
 
-    const paletteLabel = new Konva.Text({
-        x: 0,
-        y: 570,
-        width: stageWidth,
-        text: "Drag fish into the pool",
-        align: "center",
+    const middle = new Konva.Circle({
+        x: pool.cx,
+        y: pool.cy,
+        radius: pool.middleZone,
+        stroke: "rgba(255,255,255,0.7)",
+        strokeWidth: 4
+    });
+
+    const inner = new Konva.Circle({
+        x: pool.cx,
+        y: pool.cy,
+        radius: pool.innerZone,
+        stroke: "rgba(255,255,255,0.7)",
+        strokeWidth: 4
+    });
+
+    bgLayer.add(outer, middle, inner);
+}
+
+/* -----------------------------
+   pitch zone 标签
+----------------------------- */
+
+/*
+  文字先按你的草图方式摆放：
+  - Hi 在上方外圈附近
+  - Mid 在中心
+  - Lo 在中心偏下
+*/
+function drawZoneLabels() {
+    const hi = new Konva.Text({
+        x: pool.cx - 15,
+        y: pool.cy - 340,
+        text: "Hi",
         fontSize: 20,
-        fill: "#4a4a4a"
+        fontStyle: "bold",
+        fill: "#1c4b82"
     });
 
-    bgLayer.add(shadow, border, water, sand, paletteLabel);
-}
-
-function drawTriggerLines() {
-    const lineXPositions = [pool.x + 230, pool.x + 580, pool.x + 910];
-    const lineYPositions = [pool.y + 155, pool.y + 315];
-
-    lineXPositions.forEach((x, i) => {
-        const line = new Konva.Line({
-            points: [x, pool.y, x, pool.y + pool.height],
-            stroke: "rgba(255,255,255,0.82)",
-            strokeWidth: 4,
-            dash: [12, 10]
-        });
-        triggerLines.push({
-            id: `v${i}`,
-            orientation: "vertical",
-            pos: x,
-            node: line
-        });
-        lineLayer.add(line);
+    const mid = new Konva.Text({
+        x: pool.cx - 26,
+        y: pool.cy - 190,
+        text: "Mid",
+        fontSize: 20,
+        fontStyle: "bold",
+        fill: "#1c4b82"
     });
 
-    lineYPositions.forEach((y, i) => {
-        const line = new Konva.Line({
-            points: [pool.x, y, pool.x + pool.width, y],
-            stroke: "rgba(255,255,255,0.6)",
-            strokeWidth: 4,
-            dash: [12, 10]
-        });
-        triggerLines.push({
-            id: `h${i}`,
-            orientation: "horizontal",
-            pos: y,
-            node: line
-        });
-        lineLayer.add(line);
-    });
-}
-
-function addPaletteFish(fishData) {
-    const imageObj = new Image();
-
-    imageObj.onload = () => {
-        const templateFish = new Konva.Image({
-            x: fishData.x,
-            y: fishData.y,
-            image: imageObj,
-            width: fishData.width,
-            height: fishData.height
-        });
-
-        templateFish.fishType = fishData.type;
-        templateFish.fishSrc = fishData.src;
-
-        templateFish.on("mouseenter", () => {
-            stage.container().style.cursor = "grab";
-            templateFish.scale({ x: 1.08, y: 1.08 });
-            fishLayer.draw();
-        });
-
-        templateFish.on("mouseleave", () => {
-            stage.container().style.cursor = "default";
-            templateFish.scale({ x: 1, y: 1 });
-            fishLayer.draw();
-        });
-
-        templateFish.on("mousedown touchstart", () => {
-            createDraggableFish(templateFish);
-        });
-
-        fishLayer.add(templateFish);
-        fishLayer.draw();
-    };
-
-    imageObj.src = fishData.src;
-}
-
-function createDraggableFish(templateFish) {
-    const clone = new Konva.Image({
-        x: templateFish.x(),
-        y: templateFish.y(),
-        image: templateFish.image(),
-        width: templateFish.width(),
-        height: templateFish.height(),
-        draggable: true
+    const lo = new Konva.Text({
+        x: pool.cx - 20,
+        y: pool.cy -6,
+        text: "Lo",
+        fontSize: 20,
+        fontStyle: "bold",
+        fill: "#1c4b82"
     });
 
-    clone.fishType = templateFish.fishType;
-    clone.idNum = fishIdCounter++;
+    uiLayer.add(hi, mid, lo);
+}
 
-    clone.on("dragstart", () => {
-        stage.container().style.cursor = "grabbing";
-        clone.moveToTop();
+/* -----------------------------
+   水流图标
+----------------------------- */
+
+/*
+  右上角放一个简化的 current 图标，
+  之后可以替换成更明确的方向提示或真实控件反馈。
+*/
+function drawCurrentIcon() {
+    const icon = new Konva.Text({
+        x: pool.cx + 165,
+        y: pool.cy - 205,
+        text: "↻",
+        fontSize: 34,
+        fill: "rgba(255,255,255,0.75)"
     });
 
-    clone.on("dragend", () => {
-        const cx = clone.x() + clone.width() / 2;
-        const cy = clone.y() + clone.height() / 2;
-
-        if (isInsidePool(cx, cy)) {
-            stage.container().style.cursor = "default";
-            makeFishSwim(clone);
-        } else {
-            clone.destroy();
-            fishLayer.draw();
-            stage.container().style.cursor = "default";
-        }
-    });
-
-    fishLayer.add(clone);
-    clone.moveToTop();
-    fishLayer.draw();
-    clone.startDrag();
+    uiLayer.add(icon);
 }
 
-function isInsidePool(x, y) {
-    return (
-        x >= pool.x &&
-        x <= pool.x + pool.width &&
-        y >= pool.y &&
-        y <= pool.y + pool.height
-    );
-}
+/* -----------------------------
+   初始化绘制
+----------------------------- */
 
-function makeFishSwim(fishNode) {
-    fishNode.draggable(false);
-
-    const speed = randomRange(0.8, 1.8);
-    const angle = Math.random() * Math.PI * 2;
-
-    const fishObj = {
-        id: fishNode.idNum,
-        type: fishNode.fishType,
-        node: fishNode,
-        vx: Math.cos(angle) * speed,
-        vy: Math.sin(angle) * speed,
-        cooldown: 0,
-        lastCrossState: {},
-        radius: Math.max(fishNode.width(), fishNode.height()) * 0.35
-    };
-
-    triggerLines.forEach((line) => {
-        fishObj.lastCrossState[line.id] = getLineSide(fishObj, line);
-    });
-
-    liveFish.push(fishObj);
-}
-
-function getFishCenter(fishObj) {
-    return {
-        x: fishObj.node.x() + fishObj.node.width() / 2,
-        y: fishObj.node.y() + fishObj.node.height() / 2
-    };
-}
-
-function getLineSide(fishObj, line) {
-    const c = getFishCenter(fishObj);
-    return line.orientation === "vertical" ? c.x < line.pos : c.y < line.pos;
-}
-
-function triggerFishSound(fishType, axisHint = "vertical") {
-    if (!audioReady) return;
-
-    const synth = synths[fishType];
-    const pitches = fishPitchSets[fishType];
-    if (!synth || !pitches) return;
-
-    let pitch;
-    if (axisHint === "vertical") {
-        pitch = pitches[Math.floor(Math.random() * pitches.length)];
-    } else {
-        pitch = pitches[Math.max(0, pitches.length - 1 - Math.floor(Math.random() * pitches.length))];
-    }
-
-    synth.triggerAttackRelease(pitch, "8n");
-}
-
-function updateFishMovement() {
-    for (const fishObj of liveFish) {
-        const node = fishObj.node;
-
-        if (fishObj.cooldown > 0) fishObj.cooldown--;
-
-        node.x(node.x() + fishObj.vx);
-        node.y(node.y() + fishObj.vy);
-
-        if (fishObj.vx < 0) {
-            node.scaleX(-1);
-            node.offsetX(node.width());
-        } else {
-            node.scaleX(1);
-            node.offsetX(0);
-        }
-
-        const left = pool.x;
-        const right = pool.x + pool.width - node.width();
-        const top = pool.y;
-        const bottom = pool.y + pool.height - node.height();
-
-        if (node.x() <= left) {
-            node.x(left);
-            fishObj.vx *= -1;
-        }
-        if (node.x() >= right) {
-            node.x(right);
-            fishObj.vx *= -1;
-        }
-        if (node.y() <= top) {
-            node.y(top);
-            fishObj.vy *= -1;
-        }
-        if (node.y() >= bottom) {
-            node.y(bottom);
-            fishObj.vy *= -1;
-        }
-
-        for (const line of triggerLines) {
-            const oldSide = fishObj.lastCrossState[line.id];
-            const newSide = getLineSide(fishObj, line);
-
-            if (oldSide !== newSide) {
-                fishObj.lastCrossState[line.id] = newSide;
-
-                if (fishObj.cooldown <= 0) {
-                    triggerFishSound(fishObj.type, line.orientation);
-                    flashLine(line.node);
-                    fishObj.cooldown = 18;
-                }
-            }
-        }
-    }
-
-    resolveFishCollisions();
-    fishLayer.batchDraw();
-    lineLayer.batchDraw();
-}
-
-function resolveFishCollisions() {
-    for (let i = 0; i < liveFish.length; i++) {
-        for (let j = i + 1; j < liveFish.length; j++) {
-            const a = liveFish[i];
-            const b = liveFish[j];
-
-            const ca = getFishCenter(a);
-            const cb = getFishCenter(b);
-
-            const dx = cb.x - ca.x;
-            const dy = cb.y - ca.y;
-            const dist = Math.sqrt(dx * dx + dy * dy);
-            const minDist = a.radius + b.radius;
-
-            if (dist > 0 && dist < minDist) {
-                const nx = dx / dist;
-                const ny = dy / dist;
-                const overlap = minDist - dist;
-
-                a.node.x(a.node.x() - nx * overlap * 0.5);
-                a.node.y(a.node.y() - ny * overlap * 0.5);
-                b.node.x(b.node.x() + nx * overlap * 0.5);
-                b.node.y(b.node.y() + ny * overlap * 0.5);
-
-                const tempVx = a.vx;
-                const tempVy = a.vy;
-                a.vx = b.vx;
-                a.vy = b.vy;
-                b.vx = tempVx;
-                b.vy = tempVy;
-            }
-        }
-    }
-}
-
-function flashLine(lineNode) {
-    lineNode.to({
-        opacity: 0.25,
-        duration: 0.08,
-        yoyo: true
-    });
-}
-
-function randomRange(min, max) {
-    return Math.random() * (max - min) + min;
-}
-
-drawBackground();
-drawTriggerLines();
-paletteFish.forEach(addPaletteFish);
+drawPageBackground();
+drawTitle();
+drawTopButtons();
+drawCircleControls();
+drawFishTray();
+drawPool();
+drawPitchZones();
+drawZoneLabels();
+drawCurrentIcon();
 
 bgLayer.draw();
-lineLayer.draw();
-fishLayer.draw();
 uiLayer.draw();
 
-const anim = new Konva.Animation(() => {
-    if (!isRunning) return;
-    updateFishMovement();
-}, fishLayer);
+/* -----------------------------
+   启动响应式缩放
+----------------------------- */
 
-anim.start();
+fitStageIntoParentContainer();
+window.addEventListener("resize", fitStageIntoParentContainer);

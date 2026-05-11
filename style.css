@@ -1,98 +1,37 @@
+/* 整体基础样式 */
+
 * {
     box-sizing: border-box;
     margin: 0;
     padding: 0;
 }
 
+/* 页面固定在一屏内，不出现滚动条 */
+html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+}
+
+/* 背景改成更接近你草图的浅蓝色 */
 body {
     font-family: "Gill Sans", sans-serif;
-    background-image: url("assets/images/wavePattern.webp");
-    background-size: cover;
-    background-position: center;
-    background-repeat: no-repeat;
-    min-height: 100vh;
-    overflow-x: hidden;
-}
-
-body::before {
-    content: "";
-    position: fixed;
-    inset: 0;
-    background: rgba(201, 230, 245, 0.88);
-    backdrop-filter: blur(2px);
-    z-index: -1;
-}
-
-main {
-    max-width: 1500px;
-    margin: 0 auto;
-    padding: 18px 20px 30px;
-}
-
-h1 {
-    font-size: 2.2rem;
-    color: #2f2f2f;
-    margin-bottom: 12px;
-    margin-left: 1rem;
-}
-
-#container {
-    width: 100%;
-    max-width: 1400px;
-    margin: 0 auto;
-}
-
-#intro-overlay {
-    position: fixed;
-    inset: 0;
-    background: rgba(255, 255, 255, 0.45);
-    backdrop-filter: blur(6px);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    z-index: 1000;
-}
-
-.intro-card {
-    width: min(520px, 90vw);
-    background: rgba(255, 255, 255, 0.9);
-    border-radius: 24px;
-    padding: 28px 30px;
-    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.12);
-    text-align: center;
-}
-
-.intro-card h2 {
-    margin-bottom: 14px;
-    font-size: 2rem;
+    background: #c7edf6;
     color: #222;
 }
 
-.intro-card p {
-    margin-bottom: 12px;
-    line-height: 1.5;
-    color: #444;
+/* main 只负责把 Konva 容器居中 */
+main {
+    width: 100%;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 12px;
 }
 
-#enter-button {
-    margin-top: 8px;
-    border: none;
-    border-radius: 999px;
-    padding: 12px 26px;
-    font-size: 1rem;
-    background: #73dfe2;
-    color: #111;
-    cursor: pointer;
-}
-
-#enter-button:hover {
-    filter: brightness(0.97);
-}
-
-#app-shell {
-    visibility: hidden;
-}
-
-#app-shell.active {
-    visibility: visible;
+/* Konva 外层容器 */
+#container {
+    width: min(100vw - 24px, 1440px);
+    margin: 0 auto;
 }
